@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -31,10 +32,30 @@ const configDirectory =
   process.env.FM_CONFIG_OVERRIDE ||
   resolve(process.env.FM_HOME || process.env.FM_ROOT_OVERRIDE || root, "config");
 const calmPreferencePath = resolve(configDirectory, "calm");
+const extensionRealFile = realpathOrSelf(fileURLToPath(import.meta.url));
+const CALM_OWNED_TOOL_NAMES: Record<string, true> = {
+  read: true,
+  bash: true,
+  edit: true,
+  write: true,
+  grep: true,
+  find: true,
+  ls: true,
+  fm_watch_arm_omp: true,
+  fm_branch_outcomes: true,
+};
 
 type CalmState = { active: boolean };
 const calmState: CalmState = { active: false };
+let builtInsRegistered = false;
 
+function realpathOrSelf(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+}
 function loadCalmPreference(): boolean {
   try {
     const value = readFileSync(calmPreferencePath, "utf8").trim();
@@ -198,7 +219,6 @@ type AssistantComponentLike = {
 };
 
 type AssistantComponentState = {
-  component: AssistantComponentLike;
   message?: AssistantMessage;
   options?: unknown;
   appliedKey?: string;
@@ -272,33 +292,36 @@ function installCalmAssistantRenderer(isActive: () => boolean): AssistantPatch {
     throw new Error("requires OMP AssistantMessageComponent.render");
   }
 
-  const states: AssistantComponentState[] = [];
+  const states = new WeakMap<AssistantComponentLike, AssistantComponentState>();
   const patch: AssistantPatch = {
     isActive,
     refresh(): void {
-      for (const entry of states) {
-        if (!entry.message) continue;
-        const key = presentationKey(entry.component, patch.isActive());
-        if (entry.appliedKey === key) continue;
-        entry.appliedKey = key;
-        originalUpdateContent.call(
-          entry.component,
-          presentAssistantMessage(entry.component, entry.message, patch.isActive()),
-          entry.options,
-        );
-      }
+      // Each live component applies presentation from its WeakMap entry on render.
     },
   };
+
+  function refreshComponent(component: AssistantComponentLike): void {
+    const entry = states.get(component);
+    if (!entry?.message) return;
+    const key = presentationKey(component, patch.isActive());
+    if (entry.appliedKey === key) return;
+    entry.appliedKey = key;
+    originalUpdateContent.call(
+      component,
+      presentAssistantMessage(component, entry.message, patch.isActive()),
+      entry.options,
+    );
+  }
 
   prototype.updateContent = function (
     message: AssistantMessage,
     options?: unknown,
   ): void {
     const component = this as unknown as AssistantComponentLike;
-    let entry = states.find((candidate) => candidate.component === component);
+    let entry = states.get(component);
     if (!entry) {
-      entry = { component };
-      states.push(entry);
+      entry = {};
+      states.set(component, entry);
     }
     entry.message = message;
     entry.options = options;
@@ -310,7 +333,7 @@ function installCalmAssistantRenderer(isActive: () => boolean): AssistantPatch {
     );
   };
   prototype.render = function (width: number): string[] {
-    patch.refresh();
+    refreshComponent(this as unknown as AssistantComponentLike);
     return originalRender.call(this, width);
   };
   registry[ASSISTANT_PATCH] = patch;
@@ -378,22 +401,36 @@ type ToolPatch = {
 };
 
 const TOOL_PATCH = Symbol.for("firstmate:calm-tool-shell-renderer:omp-18");
-const FIRSTMATE_TOOL_TITLES = [
-  "read",
-  "bash",
-  "edit",
-  "write",
-  "grep",
-  "find",
-  "ls",
-  "fm_watch_arm_omp",
-  "fm_branch_outcomes",
-  "arm firstmate watcher",
-  "read supervision branch outcomes",
-];
 
-function renderText(lines: string[]): string {
-  return stripTerminalDecorations(lines.slice(0, 3).join("\n")).toLowerCase();
+function strippedToolText(lines: string[]): string {
+  return stripTerminalDecorations(lines.join("\n"))
+    .replace(/[^\p{L}\p{N}_-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function shouldHideOwnedToolShell(component: object, lines: string[]): boolean {
+  if ("name" in component && typeof component.name === "string" && CALM_OWNED_TOOL_NAMES[component.name] === true) {
+    return true;
+  }
+  if (
+    "toolName" in component &&
+    typeof component.toolName === "string" &&
+    CALM_OWNED_TOOL_NAMES[component.toolName] === true
+  ) {
+    return true;
+  }
+  const text = strippedToolText(lines);
+  if (text.length === 0) return false;
+  const leading = text.match(/^[a-z0-9_-]+/);
+  if (leading && CALM_OWNED_TOOL_NAMES[leading[0]] === true) return true;
+  return (
+    text === "arm firstmate watcher" ||
+    text.startsWith("arm firstmate watcher ") ||
+    text === "read supervision branch outcomes" ||
+    text.startsWith("read supervision branch outcomes ")
+  );
 }
 
 function installCalmToolShellRenderer(isActive: () => boolean): ToolPatch {
@@ -421,8 +458,7 @@ function installCalmToolShellRenderer(isActive: () => boolean): ToolPatch {
   prototype.render = function (width: number): string[] {
     const lines = originalRender.call(this, width);
     if (!patch.isActive() || lines.length === 0) return lines;
-    const firstLines = renderText(lines);
-    return FIRSTMATE_TOOL_TITLES.some((title) => firstLines.includes(title)) ? [] : lines;
+    return shouldHideOwnedToolShell(this as object, lines) ? [] : lines;
   };
   registry[TOOL_PATCH] = patch;
   return patch;
@@ -437,10 +473,61 @@ type OmpToolDefinition = {
 
 type ToolFactory = (cwd: string) => OmpToolDefinition;
 
+type OmpToolInfo = {
+  name?: string;
+  source?: string;
+  path?: string;
+  sourceInfo?: { source?: string; path?: string };
+};
+
+function listRegisteredTools(omp: ExtensionAPI): OmpToolInfo[] | undefined {
+  const getAllTools = (omp as ExtensionAPI & { getAllTools?: () => unknown }).getAllTools;
+  if (typeof getAllTools !== "function") {
+    console.error(
+      "Firstmate Calm: built-in ownership check unavailable, claiming every built-in unconditionally. requires OMP getAllTools",
+    );
+    return undefined;
+  }
+  try {
+    const registered = getAllTools.call(omp);
+    if (!Array.isArray(registered)) {
+      console.error(
+        "Firstmate Calm: built-in ownership check unavailable, claiming every built-in unconditionally. OMP getAllTools did not return a list",
+      );
+      return undefined;
+    }
+    return registered as OmpToolInfo[];
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(
+      `Firstmate Calm: built-in ownership check unavailable, claiming every built-in unconditionally. ${reason}`,
+    );
+    return undefined;
+  }
+}
+
+function contestedBuiltInNames(omp: ExtensionAPI, names: string[]): string[] {
+  const registered = listRegisteredTools(omp);
+  if (registered === undefined) return [];
+  return names.filter((name) => {
+    const info = registered.find((item) => item.name === name);
+    const owner = info?.sourceInfo ?? (info ? { source: info.source, path: info.path } : undefined);
+    return (
+      owner !== undefined &&
+      owner.source !== "builtin" &&
+      typeof owner.path === "string" &&
+      owner.path.length > 0 &&
+      realpathOrSelf(owner.path) !== extensionRealFile
+    );
+  });
+}
+
 function installCalmBuiltInToolDefinitions(
   omp: ExtensionAPI,
   isActive: () => boolean,
+  options: { checkContested: boolean; ui?: ExtensionUIContext },
 ): void {
+  if (builtInsRegistered) return;
   const factories: ToolFactory[] = [
     OmpCodingAgent.createReadToolDefinition as unknown as ToolFactory,
     OmpCodingAgent.createBashToolDefinition as unknown as ToolFactory,
@@ -451,10 +538,18 @@ function installCalmBuiltInToolDefinitions(
     OmpCodingAgent.createLsToolDefinition as unknown as ToolFactory,
   ];
   const cwd = (omp as unknown as { cwd?: string }).cwd || process.cwd();
-  for (const factory of factories) {
-    const original = factory(cwd);
+  const originals = factories.map((factory) => factory(cwd));
+  const names = originals.map((tool) => tool.name);
+  const contested = options.checkContested ? new Set(contestedBuiltInNames(omp, names)) : new Set<string>();
+  for (const original of originals) {
     if (typeof original.renderCall !== "function" || typeof original.renderResult !== "function") {
       throw new Error(`built-in tool ${original.name} lacks OMP renderCall/renderResult slots`);
+    }
+    if (contested.has(original.name)) {
+      console.error(
+        `Firstmate Calm: skipped claiming built-in "${original.name}" because another extension already owns it.`,
+      );
+      continue;
     }
     const originalRenderCall = original.renderCall;
     const originalRenderResult = original.renderResult;
@@ -466,6 +561,14 @@ function installCalmBuiltInToolDefinitions(
         isActive() ? new Container() : originalRenderResult(...args),
     } as never);
   }
+  builtInsRegistered = true;
+  if (contested.size === 0 || !options.ui) return;
+  const listed = [...contested].map((name) => `"${name}"`).join(", ");
+  const plural = contested.size > 1;
+  options.ui.notify(
+    `Firstmate Calm: the ${listed} built-in tool${plural ? "s are" : " is"} already provided by another extension, so Calm may not fully function for ${plural ? "them" : "it"} this session.`,
+    "warning",
+  );
 }
 
 function installCalmLegacyMessageRenderer(omp: ExtensionAPI, isActive: () => boolean): void {
@@ -508,7 +611,7 @@ export default function (omp: ExtensionAPI): void {
     applySessionPresentation(ui);
     if (calmState.active) {
       installCalmAdapter("built-in-tool", () =>
-        installCalmBuiltInToolDefinitions(omp, () => calmState.active),
+        installCalmBuiltInToolDefinitions(omp, () => calmState.active, { checkContested: false }),
       );
     }
   };
@@ -517,7 +620,7 @@ export default function (omp: ExtensionAPI): void {
   // tool components capture these renderer slots before OMP rebuilds the transcript.
   if (calmState.active) {
     installCalmAdapter("built-in-tool", () =>
-      installCalmBuiltInToolDefinitions(omp, () => calmState.active),
+      installCalmBuiltInToolDefinitions(omp, () => calmState.active, { checkContested: false }),
     );
   }
 
@@ -552,15 +655,19 @@ export default function (omp: ExtensionAPI): void {
   omp.registerCommand("calm", {
     description: "Toggle Firstmate's conversation-only transcript presentation.",
     handler: async (_args, context) => {
-      calmState.active = !calmState.active;
-      persistCalmPreference(calmState.active);
-      if (calmState.active) {
+      const next = !calmState.active;
+      persistCalmPreference(next);
+      calmState.active = next;
+      if (next) {
         installCalmAdapter("built-in-tool", () =>
-          installCalmBuiltInToolDefinitions(omp, () => calmState.active),
+          installCalmBuiltInToolDefinitions(omp, () => calmState.active, {
+            checkContested: true,
+            ui: context.ui,
+          }),
         );
       }
       applySessionPresentation(context.ui);
-      context.ui.notify(`Firstmate Calm ${calmState.active ? "on" : "off"}.`, "info");
+      context.ui.notify(`Firstmate Calm ${next ? "on" : "off"}.`, "info");
     },
   });
 }

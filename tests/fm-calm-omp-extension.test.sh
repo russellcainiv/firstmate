@@ -90,8 +90,9 @@ function buildFixtures() {
   const readTool = makeTool("read", createReadToolDefinition(process.cwd()));
   const watcherTool = makeTool("fm_watch_arm_omp", { label: "Arm firstmate watcher" });
   const branchTool = makeTool("fm_branch_outcomes", { label: "Read supervision branch outcomes" });
+  const pulseTool = makeTool("custom-pulse", { label: "also false pulse overwrite rewrite" });
   readTool.updateResult({ content: [{ type: "text", text: "retained tool result" }] }, false);
-  return { operational, genuine, assistant, readTool, watcherTool, branchTool };
+  return { operational, genuine, assistant, readTool, watcherTool, branchTool, pulseTool };
 }
 
 function renderFixtures(fixtures: ReturnType<typeof buildFixtures>) {
@@ -102,6 +103,7 @@ function renderFixtures(fixtures: ReturnType<typeof buildFixtures>) {
     readTool: fixtures.readTool.render(80),
     watcherTool: fixtures.watcherTool.render(80),
     branchTool: fixtures.branchTool.render(80),
+    pulseTool: fixtures.pulseTool.render(80),
   };
 }
 
@@ -112,6 +114,7 @@ function assertStock(stock: ReturnType<typeof renderFixtures>): void {
   if (!contains(stock.readTool, "read") || !contains(stock.readTool, "retained tool result")) fail("stock built-in read shell/result did not render");
   if (!contains(stock.watcherTool, "Arm firstmate watcher")) fail("stock watcher shell did not render");
   if (!contains(stock.branchTool, "Read supervision branch outcomes")) fail("stock branch shell did not render");
+  if (stock.pulseTool.length === 0 || !contains(stock.pulseTool, "also false pulse")) fail("stock custom pulse tool did not render");
 }
 
 function assertCalm(calm: ReturnType<typeof renderFixtures>): void {
@@ -119,11 +122,12 @@ function assertCalm(calm: ReturnType<typeof renderFixtures>): void {
   if (calm.genuine.length === 0) fail("Calm hid the genuine user row");
   if (contains(calm.assistant, "collapsed reasoning") || contains(calm.assistant, "mid-turn working narration")) fail("Calm did not hide collapsed assistant work");
   if (calm.readTool.length !== 0 || calm.watcherTool.length !== 0 || calm.branchTool.length !== 0) fail("Calm did not hide owned tool shells");
+  if (calm.pulseTool.length === 0 || !contains(calm.pulseTool, "also false pulse")) fail("Calm hid an unowned tool whose text contains generic title substrings");
 }
 
 function assertRestored(stock: ReturnType<typeof renderFixtures>, restored: ReturnType<typeof renderFixtures>): void {
   for (const key of Object.keys(stock) as Array<keyof typeof stock>) {
-    if (key === "readTool" || key === "watcherTool" || key === "branchTool") {
+    if (key === "readTool" || key === "watcherTool" || key === "branchTool" || key === "pulseTool") {
       if (restored[key].length !== stock[key].length || restored[key].length === 0) {
         record("restore-diff", { key, stock: stock[key], restored: restored[key] });
         fail(`Calm off did not restore ${key} rendering`);
@@ -136,6 +140,7 @@ function assertRestored(stock: ReturnType<typeof renderFixtures>, restored: Retu
     }
   }
   if (!contains(restored.readTool, "retained tool result")) fail("Calm off lost the underlying tool result");
+  if (!contains(restored.pulseTool, "also false pulse")) fail("Calm off lost the unowned pulse tool");
 }
 
 export default function (api: any): void {
@@ -145,12 +150,36 @@ export default function (api: any): void {
   if (frame.length !== 2 || !frame.join("\n").includes("\\__/") || !frame.join("\n").includes("\u001b[34m")) fail("Calm working presentation did not produce the boat frame");
   record("working-frame", frame);
 
+  const originalRegisterTool = typeof api.registerTool === "function" ? api.registerTool.bind(api) : undefined;
+  const calmRegistered: string[] = [];
+  if (originalRegisterTool) {
+    api.registerTool({
+      name: "read",
+      label: "Contested read owner",
+      execute: async () => ({ content: [{ type: "text", text: "contested" }] }),
+    });
+    api.registerTool = (tool: { name?: string }) => {
+      if (typeof tool?.name === "string") calmRegistered.push(tool.name);
+      return originalRegisterTool(tool);
+    };
+  }
+
   api.on("session_start", (_event: unknown) => {
     const commands = api.getCommands() as Array<string | { name?: string }>;
     if (!commands.some((command) => (typeof command === "string" ? command : command.name) === "calm")) fail("OMP did not expose the /calm command");
     const fixtures = buildFixtures();
     const initialPreference = readFileSync(preference, "utf8");
     if (mode === "exercise" && initialPreference !== "off\n") fail("exercise must begin with an off preference");
+    if (mode === "persist-fail") {
+      assertStock(renderFixtures(fixtures));
+      setTimeout(() => {
+        const currentPreference = readFileSync(preference, "utf8");
+        if (currentPreference !== "off\n") fail("persist failure still mutated config/calm");
+        assertStock(renderFixtures(fixtures));
+        record("complete", true);
+      }, 800).unref?.();
+      return;
+    }
     if (mode !== "exercise") assertCalm(renderFixtures(fixtures));
     const stock = mode === "exercise" ? renderFixtures(fixtures) : undefined;
     if (stock) assertStock(stock);
@@ -163,6 +192,9 @@ export default function (api: any): void {
       if (currentPreference === "on\n" && !sawOn) {
         sawOn = true;
         assertCalm(renderFixtures(fixtures));
+        if (typeof api.getAllTools === "function") {
+          record("calm-registered", calmRegistered);
+        }
         record("calm", renderFixtures(fixtures));
       }
       if (currentPreference === "off\n" && sawOn && !complete) {
@@ -228,4 +260,17 @@ if [ "$(sed -n '1p' "$HOME_ROOT/config/calm")" != "off" ]; then
   fail "persisted on preference did not toggle back to off"
 fi
 
-pass "OMP Calm uses /calm, public component renderers, persistence, restoration, operational-row, working-tool, and underlying-message behavior"
+printf 'off\n' > "$HOME_ROOT/config/calm"
+chmod a-w "$HOME_ROOT/config"
+run_probe persist-fail || persist_status=$?
+chmod u+w "$HOME_ROOT/config"
+if [ "${persist_status:-0}" -ne 0 ]; then
+  fail "persist-fail probe did not run"
+fi
+assert_contains "$(sed -n '1,30p' "$LAB/persist-fail.log")" 'complete=true' "persist failure did not keep Calm off"
+if [ "$(sed -n '1p' "$HOME_ROOT/config/calm")" != "off" ]; then
+  fail "persist failure still changed config/calm"
+fi
+
+
+pass "OMP Calm uses /calm, public component renderers, persistence, restoration, operational-row, working-tool, unowned-tool, and underlying-message behavior"
