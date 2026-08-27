@@ -611,7 +611,7 @@ export default function (omp: ExtensionAPI): void {
     applySessionPresentation(ui);
     if (calmState.active) {
       installCalmAdapter("built-in-tool", () =>
-        installCalmBuiltInToolDefinitions(omp, () => calmState.active, { checkContested: false }),
+        installCalmBuiltInToolDefinitions(omp, () => calmState.active, { checkContested: true, ui }),
       );
     }
   };
