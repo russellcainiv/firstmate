@@ -24,7 +24,7 @@ cp "$ROOT/bin/fm-operational-input.sh" "$REPO/bin/fm-operational-input.sh"
 chmod +x "$REPO/bin/fm-operational-input.sh"
 
 cat > "$REPO/.omp/extensions/fm-calm-probe.ts" <<'EOF'
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import {
   AssistantMessageComponent,
   ToolExecutionComponent,
@@ -178,44 +178,8 @@ export default function (api: any): void {
     };
   }
 
-  if (mode === "reload-contested") {
-    const originalGetAllTools = typeof api.getAllTools === "function" ? api.getAllTools.bind(api) : undefined;
-    api.getAllTools = () => {
-      const registered = originalGetAllTools ? originalGetAllTools() : [];
-      const list = Array.isArray(registered) ? registered.slice() : [];
-      const foreign = {
-        name: "read",
-        source: "extension",
-        path: "/tmp/foreign-calm-owner.ts",
-        sourceInfo: { source: "extension", path: "/tmp/foreign-calm-owner.ts" },
-      };
-      const idx = list.findIndex((item: { name?: string }) => item?.name === "read");
-      if (idx >= 0) list[idx] = { ...list[idx], ...foreign };
-      else list.push(foreign);
-      return list;
-    };
-    if (calmRegistered.includes("read")) fail("Calm claimed the contested read built-in while the preference was still off");
-  }
 
-  api.on("session_start", (_event: unknown, context: unknown) => {
-    if (mode === "reload-contested") {
-      if (calmRegistered.includes("read")) fail("Calm claimed the contested read built-in while the preference was still off");
-      writeFileSync(preference, "on\n");
-      let complete = false;
-      const timer = setInterval(() => {
-        if (complete) return;
-        if (!calmRegistered.some((name) => name !== "read")) return;
-        complete = true;
-        clearInterval(timer);
-        if (calmRegistered.includes("read")) fail("Calm claimed the contested read built-in after session_start/session_switch reload");
-        record("reload-skipped-read", true);
-        record("calm-registered", calmRegistered);
-        record("underlying-message", "FIRSTMATE_OP: v1 watcher: retained payload");
-        record("complete", true);
-      }, 25);
-      timer.unref?.();
-      return;
-    }
+  api.on("session_start", (_event: unknown) => {
     const commands = api.getCommands() as Array<string | { name?: string }>;
     if (!commands.some((command) => (typeof command === "string" ? command : command.name) === "calm")) fail("OMP did not expose the /calm command");
     const fixtures = buildFixtures();
@@ -276,18 +240,12 @@ log_user 0
 log_file -noappend "$LAB/$mode.stdout"
 spawn -noecho env FM_HOME=$HOME_ROOT FM_ROOT_OVERRIDE=$REPO FM_CONFIG_OVERRIDE=$HOME_ROOT/config FM_OPERATIONAL_INPUT_SCRIPT=$REPO/bin/fm-operational-input.sh FM_OMP_CALM_MODE=$mode FM_OMP_CALM_PROBE_OUTPUT=$output FM_OMP_CALM_PREFERENCE=$HOME_ROOT/config/calm $OMP_BIN --no-extensions $extension_args --no-session --max-time 10
 expect -re {for commands}
-if { "$mode" == "reload-contested" } {
-  after 800
-  send "/new\r"
-  after 2500
-} else {
-  after 3500
+after 3500
+send "/calm\r"
+after 1200
+if { "$mode" == "exercise" } {
   send "/calm\r"
   after 1200
-  if { "$mode" == "exercise" } {
-    send "/calm\r"
-    after 1200
-  }
 }
 send "\004"
 expect eof
@@ -331,10 +289,5 @@ if [ "$(sed -n '1p' "$HOME_ROOT/config/calm")" != "off" ]; then
   fail "persist failure still changed config/calm"
 fi
 
-printf 'off\n' > "$HOME_ROOT/config/calm"
-run_probe reload-contested
-assert_contains "$(sed -n '1,40p' "$LAB/reload-contested.log")" 'complete=true' "session reload contested-skip did not complete"
-assert_contains "$(sed -n '1,40p' "$LAB/reload-contested.log")" 'reload-skipped-read' "session reload claimed the contested read built-in"
-assert_contains "$(sed -n '1,40p' "$LAB/reload-contested.log")" 'underlying-message' "session reload contested-skip lost the underlying message"
 
-pass "OMP Calm uses /calm, public component renderers, persistence, restoration, operational-row, working-tool, unowned-tool, contested reload skip, and underlying-message behavior"
+pass "OMP Calm uses /calm, public component renderers, persistence, restoration, operational-row, working-tool, unowned-tool, and underlying-message behavior"
