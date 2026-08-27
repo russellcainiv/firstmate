@@ -1,13 +1,13 @@
 # Calm-mode harness feasibility
 
-This document owns the version-scoped feasibility evidence, Pi transcript taxonomy, and supported-API boundaries for Firstmate calm mode.
+This document owns the version-scoped feasibility evidence, Pi and OMP transcript taxonomy, and supported-API boundaries for Firstmate calm mode.
 [`calm.md`](calm.md) owns the current user-facing `/calm` usage and limitation contract.
 
 ## Required extension surface
 
-A qualifying implementation must auto-load from the trusted project, persist the toggle choice for the effective Firstmate home across Pi session starts and resumes, keep working activity visible, emit no Calm status row, redraw already-rendered controllable rows, remove supported hidden rows without gaps, restore ordinary rendering, and leave delivery, tool execution, model context, session storage, export and share operation, diagnostics, and expansion state unchanged.
+A qualifying implementation must auto-load from the trusted project, persist the toggle choice for the effective Firstmate home across Pi session starts and OMP session starts and switches, keep working activity visible, emit no Calm status row, redraw already-rendered controllable rows, remove supported hidden rows without gaps, restore ordinary rendering, and leave delivery, tool execution, model context, session storage, export and share operation, diagnostics, and expansion state unchanged.
 The governing presentation policy allows genuine original user prompts, genuine user-facing assistant text, and working activity.
-Working activity may be presented through Pi's stock row or through a supported Calm-owned widget, but Calm must leave the stock row untouched whenever Calm is off.
+Working activity may be presented through Pi or OMP's stock row or through a supported Calm-owned widget, but Calm must leave the stock row untouched whenever Calm is off.
 Changing persisted context to remove hidden content, filtering provider context, patching installed harness code, or claiming coverage outside a supported renderer does not satisfy that boundary.
 
 ## Compatibility evidence
@@ -17,6 +17,26 @@ Pi 0.81.1 was installed when Calm was first built, and Pi 0.82.0 was the later r
 The inspected Pi CHANGELOG shows no relevant presentation API introduced at either version, so those versions remain verification evidence rather than compatibility bounds.
 The exported classes used by the adapters (`AssistantMessageComponent` and `InteractiveMode`) are undocumented internals with no stated version guarantee.
 `tests/fm-calm-pi-extension.test.sh` records the installed Pi version as evidence without gating on it and covers both newer synthetic versions and an unavailable adapter seam.
+
+### OMP 18.0.4 renderer seams
+
+The installed OMP runtime was inspected on 2026-08-26 with `omp/18.0.4` before the adapter was designed.
+Its extension loader resolves `@oh-my-pi/pi-coding-agent` and `@oh-my-pi/pi-tui` inside the real OMP process, while those packages are not ordinary dependencies of this repository.
+The verified exported surfaces include `AssistantMessageComponent`, `UserMessageComponent`, `ToolExecutionComponent`, `InteractiveMode`, the seven built-in tool-definition factories, `registerMessageRenderer`, and `registerTool`.
+The verified renderer seams are `AssistantMessageComponent.updateContent`, `UserMessageComponent.render`, `ToolExecutionComponent.render`, and `InteractiveMode.ensureLoadingAnimation` with its existing `loadingAnimation` and `statusContainer`.
+OMP's `session_start` and `session_switch` events provide the reload points for startup, new, resume, fork, and reload session replacement paths.
+OMP has no global transcript renderer or supported arbitrary-row filter, so the adapter degrades only a missing probed seam and leaves unsupported rows to OMP.
+The working adapter replaces the existing status-container animation only while an agent run is active and restores OMP's original animation when Calm is turned off.
+The assistant adapter gives OMP a shallow presentation copy without collapsed thinking or mid-turn narration and retains the original message object for context, storage, export, and expansion behavior.
+The user and tool component adapters return zero rendered lines only for the classified Firstmate operational rows, the seven owned built-in tool names, `fm_watch_arm_omp`, and `fm_branch_outcomes`.
+The built-in wrapper path uses each OMP factory's original execution, parameter, and renderer functions and changes only `renderCall` and `renderResult` while Calm is active.
+`getAllTools()` exposes metadata rather than complete registered definitions, so the adapter does not attempt to reconstruct or replace Firstmate watcher or branch execution definitions.
+If any seam is unavailable, the adapter emits an explicit `Firstmate Calm: OMP ... presentation adapter unavailable, skipping.` diagnostic and continues with every other available Calm behavior.
+
+```text
+$ omp --version
+omp/18.0.4
+```
 
 ### Built-in tool override constraints
 
@@ -182,7 +202,7 @@ Compaction and retry loaders remain stock because Pi exposes no supported replac
 `bin/fm-operational-input.sh` owns current cross-language operational-input construction and parsing, while the thin Pi adapter lives at `.pi/extensions/lib/fm-operational-input.ts`.
 Only `genuine-user-prompt`, `genuine-agent-response`, and `working-status` are policy-visible.
 Every other audited class is policy-hidden when Pi exposes a supported presentation boundary, but semantic input is never transformed to enforce that preference.
-The home-local persistence schema is owned by [`docs/configuration.md`](configuration.md#pi-calm-preference-configcalm).
+The home-local persistence schema is owned by [`docs/configuration.md`](configuration.md#pi-and-omp-calm-preference-configcalm).
 
 Current session-start, watcher, turn-end guard, away supervisor, and launch-brief inputs retain their versioned U+2063 static envelopes.
 The established leading `[fm-from-firstmate]` plus U+2063 routing carrier remains current so running secondmate charters remain compatible.
@@ -267,17 +287,19 @@ grok 0.2.106 (bde89716f679)
 | Codex CLI 0.144.6 | Not feasible through the inspected supported project surface. | The tracked hooks expose session, pre-tool, and stop handling, while the plugin and feature inventories expose no TUI tool-row renderer or transcript redraw control. |
 | OpenCode 1.17.18 | Not feasible without violating the preservation boundary. | Plugins expose events and tool execution hooks, not a built-in transcript-row renderer; same-name tool replacement changes execution rather than presentation alone. |
 | Pi (verified 0.81.1 through 0.82.0) | Partially feasible with two API-probed exported-class adapters. | Public APIs control working visibility, collapsed labels, known tool slots, custom entries, and expansion redraws; exported assistant and interactive-mode classes provide the collapsed-thinking and operational-user layout boundaries, gated on the exact method's presence rather than a version number, while generic user, tool, and status filtering remains unavailable. |
+| Oh My Pi 18.0.4 | Feasible through the installed exported component and interactive-mode seams. | OMP exposes the working animation owner, assistant update, user-row, tool-shell, message-renderer, and built-in tool-definition surfaces used by the adapter; it does not expose a global transcript renderer, so arbitrary custom rows and unsupported status classes remain visible. |
 | Grok CLI 0.2.106 | Not feasible through the inspected supported project surface. | Project hooks expose lifecycle and tool interception, while the plugin CLI exposes no row-renderer contract; `--minimal` changes the whole screen mode rather than selected transcript rows. |
 
 These conclusions are deliberately limited to the named versions and supported surfaces.
 They do not claim that a harness can never add the missing renderer API.
 For the duplicate-turn fix and the latest presentation change, the launch templates for Claude, Codex, OpenCode, Pi, and Grok and the watcher, turn-end, session-start, away-supervisor, and from-firstmate producers were re-inspected.
 The canonical encoder and every non-Pi delivery path remain unchanged, and the tmux, Herdr, Zellij, Orca, and cmux runtime surfaces continue to transport the same input selected by the harness adapter.
-Only Pi's Calm presentation implementation changed; every producer and non-Pi transport remains unchanged.
+The Pi and OMP Calm presentation adapters are the only presentation changes; every producer and non-Pi transport remains unchanged.
 
 ## Regression coverage
 
 `tests/fm-calm-pi-extension.test.sh` compares wrapped and stock renderers and verifies all seven built-ins plus `fm_watch_arm_pi`; `tests/fm-pi-branch-extension.test.sh` verifies `fm_branch_outcomes` Calm toggling and export rendering.
+`tests/fm-calm-omp-extension.test.sh` loads the extension in the installed OMP runtime and verifies `/calm`, legacy `max`, restart persistence, public component renderers, working animation output, operational-row suppression, owned tool-shell suppression, Calm-off restoration, and retained underlying tool content.
 Together they exercise redraw of already-rendered tool, thinking, current operational-user, and legacy synthetic rows, and cover every policy class.
 It covers persisted preference restoration across every session-start reason and a real restart, proves the working-ship presentation and Calm-off stock `Working...` row through a delayed deterministic provider, asserts no Calm status row, verifies operational messages remain exact ordinary user-role session entries and complete exports, and drives genuine 100 by 44, 160 by 36, and 180 by 44 terminal fixtures.
 A native deterministic `/skill:ahoy` turn produces thinking, tool-call, and tool-result blocks, asserts that the collapsed skill-to-final gap equals the two-row visible-only baseline, expands and re-collapses original thinking, restores Calm-off rendering, verifies persisted hidden history, and repeats the geometry assertion after restart with `terminal.clearOnShrink` explicitly off.
@@ -294,6 +316,7 @@ tests/fm-calm-pi-extension.test.sh
 tests/fm-pi-branch-extension.test.sh
 FM_PI_LIVE_E2E=1 tests/fm-pi-primary-live-e2e.test.sh
 tests/fm-pi-primary-types.test.sh
+tests/fm-calm-omp-extension.test.sh
 ```
 
 ## 2026-07-23 verification record
