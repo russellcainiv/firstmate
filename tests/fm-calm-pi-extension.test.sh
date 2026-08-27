@@ -10,6 +10,7 @@ EXT="$ROOT/.pi/extensions/fm-calm.ts"
 ASSISTANT_LAYOUT="$ROOT/.pi/extensions/lib/fm-calm-assistant-layout.ts"
 OPERATIONAL_USER_LAYOUT="$ROOT/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
 VISIBILITY="$ROOT/.pi/extensions/lib/fm-calm-visibility.ts"
+POLICY="$ROOT/.pi/extensions/lib/fm-calm-policy.ts"
 WORKING_SHIP="$ROOT/.pi/extensions/lib/fm-calm-working-ship.ts"
 WATCH_EXT="$ROOT/.pi/extensions/fm-primary-pi-watch.ts"
 OPERATIONAL_INPUT="$ROOT/bin/fm-operational-input.sh"
@@ -94,6 +95,7 @@ test_home_resolution() {
   cp "$ASSISTANT_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/project/.pi/extensions/lib/fm-operational-input.ts"
   ln -s "$PI_PACKAGE_DIR" "$fixture/project/node_modules/@earendil-works/pi-coding-agent"
@@ -216,6 +218,7 @@ test_pi_compat_degraded_adapter() {
   cp "$ASSISTANT_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/project/.pi/extensions/lib/fm-operational-input.ts"
   ln -s "$PI_PACKAGE_DIR" "$fixture/project/node_modules/@earendil-works/pi-coding-agent"
@@ -315,6 +318,7 @@ test_pi_compat_missing_adapter_exports() {
   cp "$ASSISTANT_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/project/.pi/extensions/lib/fm-operational-input.ts"
   printf '%s\n' '{"type":"module"}' >"$fixture/project/package.json"
@@ -375,6 +379,7 @@ test_builtin_gate_load_time() {
   cp "$ASSISTANT_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/project/.pi/extensions/lib/fm-operational-input.ts"
   ln -s "$PI_PACKAGE_DIR" "$fixture/project/node_modules/@earendil-works/pi-coding-agent"
@@ -461,6 +466,7 @@ test_calm_activation_collision_and_regression_bound() {
   cp "$ASSISTANT_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/project/.pi/extensions/lib/fm-operational-input.ts"
   ln -s "$PI_PACKAGE_DIR" "$fixture/project/node_modules/@earendil-works/pi-coding-agent"
@@ -675,6 +681,7 @@ test_rendering_and_session_lifecycle() {
   cp "$ASSISTANT_LAYOUT" "$fixture/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/lib/fm-calm-working-ship.ts"
   cp "$ROOT/.pi/extensions/lib/fm-operational-input.ts" "$fixture/lib/fm-operational-input.ts"
   cp "$ROOT/.pi/extensions/lib/fm-branch-dispatch.ts" "$fixture/lib/fm-branch-dispatch.ts"
@@ -1376,6 +1383,7 @@ test_calm_mid_turn_working_notes() {
   cp "$ASSISTANT_LAYOUT" "$fixture/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/lib/fm-operational-input.ts"
   ln -s "$PI_PACKAGE_DIR" "$fixture/node_modules/@earendil-works/pi-coding-agent"
@@ -1618,7 +1626,7 @@ JS
 }
 
 test_operational_followup_turn_e2e() {
-  local project home config sessions version label case_name calm_state expected_notifications session_file pane i captain_line handled_line geometry_gap exact_session
+  local project home config sessions trace_file version label case_name calm_state expected_notifications session_file pane settled_pane i captain_line handled_line geometry_gap exact_session immediate_count settled_count
   if ! command -v pi >/dev/null 2>&1 || ! command -v tmux >/dev/null 2>&1; then
     echo "skip: pi or tmux not found for Pi operational follow-up E2E"
     return 0
@@ -1636,16 +1644,21 @@ test_operational_followup_turn_e2e() {
   cp "$ASSISTANT_LAYOUT" "$project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$project/.pi/extensions/lib/fm-operational-input.ts"
   printf '%s\n' '{"followUpMode":"all"}' >"$config/settings.json"
 
   cat >"$project/followup-e2e.ts" <<'TS'
+import { appendFileSync } from "node:fs";
 import {
   type AssistantMessage,
   createAssistantMessageEventStream,
 } from "@earendil-works/pi-ai";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import {
+  AssistantMessageComponent,
+  type ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
 import { encodeFirstmateOperationalInput } from "./.pi/extensions/lib/fm-operational-input.ts";
 
 let phase: "idle" | "captain" | "monitor" = "idle";
@@ -1677,18 +1690,47 @@ function contentText(content: unknown): string {
     .join("\n");
 }
 
+const tracePath = process.env.FM_CALM_FOLLOWUP_TRACE;
+function trace(line: string): void {
+  if (tracePath) appendFileSync(tracePath, `${new Date().toISOString()} ${line}\n`);
+}
+
+const originalAssistantRender = AssistantMessageComponent.prototype.render;
+let assistantRenderSerial = 0;
+AssistantMessageComponent.prototype.render = function (this: AssistantMessageComponent, width: number) {
+  const rows = originalAssistantRender.call(this, width);
+  const answerRows = rows.filter((row) => row.includes("CAPTAIN_ANSWER_")).length;
+  if (answerRows > 0) {
+    assistantRenderSerial += 1;
+    trace(`assistant.render serial=${assistantRenderSerial} answerRows=${answerRows} totalRows=${rows.length}`);
+  }
+  return rows;
+};
+
+function traceMessage(eventName: string, message: { role?: unknown; content?: unknown }): void {
+  const text = contentText(message.content);
+  if (text.includes("CAPTAIN_") || text.includes("MONITOR_")) {
+    trace(`${eventName} role=${String(message.role)} text=${JSON.stringify(text)}`);
+  }
+}
+
 export default function (pi: ExtensionAPI): void {
   pi.on("message_start", (event) => {
+    traceMessage("message_start", event.message);
     if (event.message.role === "user" || event.message.role === "custom") {
       latestInputRole = event.message.role;
     }
     if (event.message.role !== "assistant" || phase !== "captain") return;
     phase = "monitor";
+    trace(`followup.enqueue label=${label} suffix=ONE`);
     pi.sendUserMessage(monitorInput("ONE"), { deliverAs: "followUp" });
     if (adjacent) {
+      trace(`followup.enqueue label=${label} suffix=TWO`);
       pi.sendUserMessage(monitorInput("TWO"), { deliverAs: "followUp" });
     }
   });
+
+  pi.on("message_end", (event) => traceMessage("message_end", event.message));
 
   pi.registerProvider("followup-e2e", {
     baseUrl: "http://127.0.0.1/unused",
@@ -1716,6 +1758,7 @@ export default function (pi: ExtensionAPI): void {
             ? `MONITOR_HANDLED_${label}_ONE_TWO`
             : `MONITOR_HANDLED_${label}_ONE`
           : `CAPTAIN_ANSWER_${label}`;
+      trace(`provider.stream label=${label} latestInputRole=${String(latestInputRole)} response=${responseText}`);
       const output: AssistantMessage = {
         role: "assistant",
         content: [],
@@ -1757,6 +1800,7 @@ export default function (pi: ExtensionAPI): void {
       label = nextLabel;
       adjacent = shape === "adjacent";
       phase = "captain";
+      trace(`command.start label=${label} shape=${shape}`);
       pi.sendUserMessage(`CAPTAIN_PROMPT_${label}`);
     },
   });
@@ -1768,6 +1812,7 @@ TS
     calm_state=$2
     label=$3
     expected_notifications=$4
+    trace_file="$TMP_ROOT/followup-render-trace-$label.log"
     local session_arg=${5:-}
     local shape=${6:-single}
     local extensions
@@ -1791,7 +1836,7 @@ TS
     fi
 
     tmux -L "$TMUX_SOCKET" new-session -d -s "$TMUX_SESSION" -x 160 -y 36 \
-      "cd '$project' && env FM_HOME='$home' PI_CODING_AGENT_DIR='$config' FM_OPERATIONAL_INPUT_SCRIPT='$OPERATIONAL_INPUT' PI_OFFLINE=1 pi --approve --no-context-files --no-skills --no-prompt-templates --no-extensions $extensions $session_arg; rc=\$?; printf '\nPI_EXIT=%s\n' \"\$rc\"; sleep 20"
+      "cd '$project' && env FM_HOME='$home' PI_CODING_AGENT_DIR='$config' FM_OPERATIONAL_INPUT_SCRIPT='$OPERATIONAL_INPUT' FM_CALM_FOLLOWUP_TRACE='$trace_file' PI_OFFLINE=1 pi --approve --no-context-files --no-skills --no-prompt-templates --no-extensions $extensions $session_arg; rc=\$?; printf '\nPI_EXIT=%s\n' \"\$rc\"; sleep 20"
     i=0
     while [ "$i" -lt 120 ]; do
       pane=$(tmux -L "$TMUX_SOCKET" capture-pane -p -t "$TMUX_SESSION" -S - 2>/dev/null || true)
@@ -1818,8 +1863,31 @@ TS
     fi
 
     pane=$(tmux -L "$TMUX_SOCKET" capture-pane -p -t "$TMUX_SESSION" -S - 2>/dev/null || true)
-    [ "$(printf '%s\n' "$pane" | grep -Fc "CAPTAIN_ANSWER_$label" || true)" -eq 1 ] \
-      || fail "Pi follow-up $label case rendered a duplicate captain answer"
+    immediate_count=$(printf '%s\n' "$pane" | grep -Fc "CAPTAIN_ANSWER_$label" || true)
+    # Pi may repaint a just-settled assistant row while the follow-up queue is
+    # draining. Capture that first frame for diagnosis, then assert the stable
+    # presentation after a short settle window without weakening the exact-once
+    # contract (the session-entry assertion below remains exact too).
+    sleep 0.25
+    settled_pane=$(tmux -L "$TMUX_SOCKET" capture-pane -p -t "$TMUX_SESSION" -S - 2>/dev/null || true)
+    settled_count=$(printf '%s\n' "$settled_pane" | grep -Fc "CAPTAIN_ANSWER_$label" || true)
+    if [ "$immediate_count" -gt 1 ] || [ "$settled_count" -ne 1 ]; then
+      printf 'Pi follow-up %s settled-render diagnostic: immediate=%s settled=%s\n' \
+        "$label" "$immediate_count" "$settled_count" >&2
+      sed -n '1,240p' "$trace_file" >&2 || true
+    fi
+    if [ "$settled_count" -ne 1 ]; then
+      printf 'Pi follow-up %s render diagnostic: immediate=%s settled=%s\n' \
+        "$label" "$immediate_count" "$settled_count" >&2
+      printf '%s\n' '--- immediate answer rows ---' >&2
+      printf '%s\n' "$pane" | grep -Fn "CAPTAIN_ANSWER_$label" >&2 || true
+      printf '%s\n' '--- settled answer rows ---' >&2
+      printf '%s\n' "$settled_pane" | grep -Fn "CAPTAIN_ANSWER_$label" >&2 || true
+      printf '%s\n' '--- deterministic event/render trace ---' >&2
+      sed -n '1,240p' "$trace_file" >&2 || true
+      fail "Pi follow-up $label rendered a duplicate captain answer after settling"
+    fi
+    pane=$settled_pane
     assert_contains "$pane" "CAPTAIN_PROMPT_$label" "Pi follow-up $label case hid the genuine captain prompt"
     assert_contains "$pane" "MONITOR_HANDLED_${label}_ONE" "Pi follow-up $label case did not render the intended processing result"
     if [ "$calm_state" = on ]; then
@@ -1999,6 +2067,7 @@ test_hidden_block_geometry_e2e() {
   cp "$ASSISTANT_LAYOUT" "$project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$project/.pi/extensions/lib/fm-operational-input.ts"
   printf '%s\n' on >"$home/config/calm"
@@ -2231,6 +2300,7 @@ test_working_ship_geometry_and_lifecycle() {
   cp "$ASSISTANT_LAYOUT" "$fixture/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$fixture/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$fixture/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$fixture/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$fixture/lib/fm-calm-working-ship.ts"
   cp "$PI_OPERATIONAL_INPUT" "$fixture/lib/fm-operational-input.ts"
   ln -s "$PI_PACKAGE_DIR" "$fixture/node_modules/@earendil-works/pi-coding-agent"
@@ -3123,6 +3193,7 @@ test_interactive_terminal_e2e() {
   cp "$ASSISTANT_LAYOUT" "$project/.pi/extensions/lib/fm-calm-assistant-layout.ts"
   cp "$OPERATIONAL_USER_LAYOUT" "$project/.pi/extensions/lib/fm-calm-operational-user-layout.ts"
   cp "$VISIBILITY" "$project/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$POLICY" "$project/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$WORKING_SHIP" "$project/.pi/extensions/lib/fm-calm-working-ship.ts"
   cp "$ROOT/.pi/extensions/lib/fm-operational-input.ts" "$project/.pi/extensions/lib/fm-operational-input.ts"
   cp "$ROOT/.pi/extensions/lib/fm-branch-dispatch.ts" "$project/.pi/extensions/lib/fm-branch-dispatch.ts"

@@ -3,8 +3,8 @@
 // Calm replaces Pi's stock working row with a tiny SSHHIP-derived boat while one
 // logical agent run is active. This module owns only the sprite geometry, the bounce
 // track, the two animation cadences, the session-scoped freeze/resume state, and the
-// temporary TUI widget; `.pi/extensions/fm-calm.ts` owns when the presentation is
-// installed and removed, and stays the sole caller of setWorkingVisible().
+// temporary TUI widget; the Pi and OMP adapters own their respective working-row
+// seams, and this module does not choose when the presentation is installed or removed.
 // docs/calm.md owns the captain-facing contract.
 //
 // Cadence: one scheduler drives two logically independent clocks. Every tick advances
@@ -26,7 +26,12 @@
 // module recomputes its track from that width on every frame instead of caching a
 // terminal size that a resize would invalidate. A resize while the boat is hidden is
 // applied on the first resumed frame through the same clamp path.
-import type { Component, TUI } from "@earendil-works/pi-tui";
+export type CalmTui = { requestRender(): void };
+export type CalmComponent = {
+  render(width: number): string[];
+  invalidate(): void;
+  dispose(): void;
+};
 
 // The hull is symmetric and replaces waves on its row rather than adding a third row.
 const HULL = "\\__/";
@@ -217,9 +222,9 @@ export function createCalmWorkingShipAnimation(): CalmWorkingShipAnimation {
  * applying hidden wall time.
  */
 export function createCalmWorkingShipWidget(
-  tui: TUI,
+  tui: CalmTui,
   animation: CalmWorkingShipAnimation = createCalmWorkingShipAnimation(),
-): Component & { dispose(): void } {
+): CalmComponent & { dispose(): void } {
   let disposed = false;
   const timer = setInterval(() => {
     if (disposed) return;

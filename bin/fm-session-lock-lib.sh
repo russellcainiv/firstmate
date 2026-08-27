@@ -17,23 +17,23 @@
 . "$(dirname -- "${BASH_SOURCE[0]}")/fm-cursor-lib.sh"
 
 # Known harness command names; extend when a new adapter is verified.
-FM_HARNESS_RE='claude|codex|opencode|grok|kimi|omp|^pi$|^pi-signed$'
+FM_HARNESS_RE='claude|codex|opencode|grok|kimi|^pi$|^pi-signed$'
 
 # The same harnesses as exact executable names. Keep in sync with
 # FM_HARNESS_RE. Used only for the stricter path evidence below, where the
 # loose regex would also match ordinary firstmate paths such as
 # bin/fm-claude-stop-autoarm.sh.
-FM_HARNESS_NAMES=(claude codex opencode grok kimi omp pi-signed pi)
+FM_HARNESS_NAMES=(claude codex opencode grok kimi pi-signed pi)
 
-# omp (Oh My Pi) is deliberately NOT added to the tables above. It is not
-# exclusively a Claude Agent SDK harness, so a bare process-name match here
-# would misclaim an omp session running a different backend. Its Claude
-# identity is instead recognized in fm_harness_process_matches() below, gated
-# strictly on the CLAUDECODE=1 marker the same way fm-harness.sh's own
-# detect_own() already trusts it (env markers before ancestry), and only while
-# identifying the caller's own ancestry - never for an arbitrary foreign pid
-# such as a recorded lock holder, whose actual backend the caller's own
-# environment cannot describe. Do not widen this to a bare name match.
+# omp (Oh My Pi) is deliberately excluded from the generic tables above.
+# It is not exclusively a Claude Agent SDK harness, so a bare process-name
+# match here would misclaim an omp session running a different backend.
+# Its Claude identity is recognized in fm_harness_process_matches() below,
+# gated strictly on the CLAUDECODE=1 marker the same way fm-harness.sh's own
+# detect_own() trusts it, and only while identifying the caller's own
+# ancestry - never for an arbitrary foreign pid such as a recorded lock
+# holder, whose actual backend the caller's own environment cannot describe.
+# Do not widen this to a bare name match.
 
 # Print the exact harness name carried by executable path $1 - its own basename
 # or any directory component - or return 1.

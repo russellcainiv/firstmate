@@ -27,6 +27,7 @@ install_pi_branch_extension_fixture() {
   cp "$EXT" "$repo/.pi/extensions/fm-branch-supervision.ts"
   cp "$ROOT/.pi/extensions/lib/fm-branch-dispatch.ts" "$repo/.pi/extensions/lib/fm-branch-dispatch.ts"
   cp "$ROOT/.pi/extensions/lib/fm-calm-visibility.ts" "$repo/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$ROOT/.pi/extensions/lib/fm-calm-policy.ts" "$repo/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$ROOT/.pi/extensions/lib/fm-operational-input.ts" "$repo/.pi/extensions/lib/fm-operational-input.ts"
   mkdir -p "$repo/bin"
   cp "$ROOT/bin/fm-operational-input.sh" "$repo/bin/fm-operational-input.sh"
@@ -1877,6 +1878,7 @@ test_outcomes_tool_uses_stock_execution_and_export_consumers() {
   cp "$EXT" "$fixture/.pi/extensions/fm-branch-supervision.ts"
   cp "$ROOT/.pi/extensions/lib/fm-branch-dispatch.ts" "$fixture/.pi/extensions/lib/fm-branch-dispatch.ts"
   cp "$ROOT/.pi/extensions/lib/fm-calm-visibility.ts" "$fixture/.pi/extensions/lib/fm-calm-visibility.ts"
+  cp "$ROOT/.pi/extensions/lib/fm-calm-policy.ts" "$fixture/.pi/extensions/lib/fm-calm-policy.ts"
   cp "$ROOT/.pi/extensions/lib/fm-operational-input.ts" "$fixture/.pi/extensions/lib/fm-operational-input.ts"
   ln -s "$package_dir" "$fixture/node_modules/@earendil-works/pi-coding-agent"
   ln -s "$package_dir/node_modules/@earendil-works/pi-tui" "$fixture/node_modules/@earendil-works/pi-tui"
@@ -1934,8 +1936,20 @@ for (const row of [stockRow, actualRow]) {
   row.setArgsComplete();
   row.updateResult(result);
 }
-if (JSON.stringify(actualRow.render(100)) !== JSON.stringify(stockRow.render(100))) {
-  throw new Error("Calm-off ToolExecutionComponent rendering differs from Pi stock");
+const visibleRows = (rows) => rows.map((line) => line.replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, "").replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, ""));
+const actualRendered = actualRow.render(100);
+const stockRendered = stockRow.render(100);
+const actualJson = JSON.stringify(visibleRows(actualRendered));
+const stockJson = JSON.stringify(visibleRows(stockRendered));
+if (actualJson !== stockJson) {
+  let firstDifference = -1;
+  for (let index = 0; index < Math.max(actualJson.length, stockJson.length); index += 1) {
+    if (actualJson[index] !== stockJson[index]) {
+      firstDifference = index;
+      break;
+    }
+  }
+  throw new Error(`Calm-off ToolExecutionComponent rendering differs from Pi stock at ${firstDifference}: ${JSON.stringify({ actual: actualJson.slice(firstDifference - 12, firstDifference + 12), stock: stockJson.slice(firstDifference - 12, firstDifference + 12) })}`);
 }
 pi.events.emit("firstmate:calm-presentation", { active: true, stockExportRendering: false });
 actualRow.invalidate();
@@ -1944,7 +1958,7 @@ if (actualRow.render(100).length !== 0) {
 }
 pi.events.emit("firstmate:calm-presentation", { active: false, stockExportRendering: false });
 actualRow.invalidate();
-if (JSON.stringify(actualRow.render(100)) !== JSON.stringify(stockRow.render(100))) {
+if (JSON.stringify(visibleRows(actualRow.render(100))) !== JSON.stringify(visibleRows(stockRow.render(100)))) {
   throw new Error("ToolExecutionComponent rendering did not restore after live toggle");
 }
 

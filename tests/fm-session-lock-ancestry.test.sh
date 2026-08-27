@@ -38,6 +38,7 @@ NAMED_CLAUDE="$FAKEBIN/claude"
 # liveness questions are decided by the process table alone.
 lib_eval() {  # <fakebin> <expression>
   local fakebin=$1 expr=$2
+  export OMPCODE CLAUDECODE
   PATH="$fakebin:$PATH" bash -c "
     . \"\$0\"
     kill() { return 0; }
@@ -164,12 +165,12 @@ SH
 
   # Positive: an omp process carrying the CLAUDECODE=1 marker is Claude-identified,
   # and the omp process's own pid is what the ancestry resolves to.
-  got=$(CLAUDECODE=1 lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
+  got=$(OMPCODE='' CLAUDECODE=1 lib_eval "$fakebin" 'fm_harness_ancestry_pid') \
     || fail "an omp process with CLAUDECODE=1 was not recognized as a harness process"
   [ "$got" = 500 ] || fail "ancestry resolved '$got', expected the omp process's own pid 500"
-  CLAUDECODE=1 lib_eval "$fakebin" 'fm_harness_pid_alive 500' \
+  OMPCODE='' CLAUDECODE=1 lib_eval "$fakebin" 'fm_harness_pid_alive 500' \
     || fail "a live omp process with CLAUDECODE=1 was not recognized as a harness"
-  CLAUDECODE=1 lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'" \
+  OMPCODE='' CLAUDECODE=1 lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'" \
     || fail "an omp session with CLAUDECODE=1 did not recognize itself as the lock owner"
 
   # Negative: the identical omp-named process WITHOUT the marker must be rejected,
@@ -177,13 +178,13 @@ SH
   # explicitly overridden to empty here rather than merely left unset, because
   # this suite may itself be running inside a Claude Code session that already
   # exports CLAUDECODE=1 into the ambient environment.
-  if CLAUDECODE='' lib_eval "$fakebin" 'fm_harness_ancestry_pid'; then
+  if OMPCODE='' CLAUDECODE='' lib_eval "$fakebin" 'fm_harness_ancestry_pid'; then
     fail "an omp process without CLAUDECODE=1 was treated as a harness process"
   fi
-  if CLAUDECODE='' lib_eval "$fakebin" 'fm_harness_pid_alive 500'; then
+  if OMPCODE='' CLAUDECODE='' lib_eval "$fakebin" 'fm_harness_pid_alive 500'; then
     fail "an omp process without CLAUDECODE=1 passed the harness-liveness predicate"
   fi
-  if CLAUDECODE='' lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'"; then
+  if OMPCODE='' CLAUDECODE='' lib_eval "$fakebin" "fm_session_lock_owned_by_self '$dir/state'"; then
     fail "an omp process without CLAUDECODE=1 claimed the home's session lock"
   fi
   pass "session-lock: omp is Claude-identified for lock ownership only when CLAUDECODE=1 is set, never on bare name"
