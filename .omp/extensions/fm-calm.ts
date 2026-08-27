@@ -422,9 +422,6 @@ function shouldHideOwnedToolShell(component: object, lines: string[]): boolean {
     return true;
   }
   const text = strippedToolText(lines);
-  if (text.length === 0) return false;
-  const leading = text.match(/^[a-z0-9_-]+/);
-  if (leading && CALM_OWNED_TOOL_NAMES[leading[0]] === true) return true;
   return (
     text === "arm firstmate watcher" ||
     text.startsWith("arm firstmate watcher ") ||
